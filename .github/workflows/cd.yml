@@ -1,0 +1,72 @@
+name: CD - Deploy Medallion Bundle
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      target_env:
+        description: "Target Databricks environment"
+        required: true
+        default: "dev"
+        type: choice
+        options:
+          - dev
+          - staging
+          - prod
+      run_smoke_job:
+        description: "Run medallion_pipeline_job after deploy"
+        required: true
+        default: true
+        type: boolean
+
+jobs:
+  deploy:
+    name: Deploy to ${{ inputs.target_env || 'dev' }}
+    # Set repository variable ENABLE_DATABRICKS_CD=true once your Azure Databricks secrets are configured.
+    if: vars.ENABLE_DATABRICKS_CD == 'true'
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.target_env || 'dev' }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.10
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+
+      - name: Install wheel build dependency
+        run: pip install build
+
+      - name: Setup Databricks CLI
+        uses: databricks/setup-cli@main
+
+      - name: Validate bundle for target environment
+        env:
+          TARGET_ENV: ${{ inputs.target_env || 'dev' }}
+          DATABRICKS_HOST: ${{ secrets.DATABRICKS_HOST }}
+          DATABRICKS_CLIENT_ID: ${{ secrets.DATABRICKS_CLIENT_ID }}
+          DATABRICKS_CLIENT_SECRET: ${{ secrets.DATABRICKS_CLIENT_SECRET }}
+          DATABRICKS_TOKEN: ${{ secrets.DATABRICKS_TOKEN }}
+        run: databricks bundle validate --strict -t "$TARGET_ENV"
+
+      - name: Deploy bundle to Azure Databricks
+        env:
+          TARGET_ENV: ${{ inputs.target_env || 'dev' }}
+          DATABRICKS_HOST: ${{ secrets.DATABRICKS_HOST }}
+          DATABRICKS_CLIENT_ID: ${{ secrets.DATABRICKS_CLIENT_ID }}
+          DATABRICKS_CLIENT_SECRET: ${{ secrets.DATABRICKS_CLIENT_SECRET }}
+          DATABRICKS_TOKEN: ${{ secrets.DATABRICKS_TOKEN }}
+        run: databricks bundle deploy -t "$TARGET_ENV"
+
+      - name: Run smoke pipeline job
+        if: ${{ inputs.run_smoke_job != false }}
+        env:
+          TARGET_ENV: ${{ inputs.target_env || 'dev' }}
+          DATABRICKS_HOST: ${{ secrets.DATABRICKS_HOST }}
+          DATABRICKS_CLIENT_ID: ${{ secrets.DATABRICKS_CLIENT_ID }}
+          DATABRICKS_CLIENT_SECRET: ${{ secrets.DATABRICKS_CLIENT_SECRET }}
+          DATABRICKS_TOKEN: ${{ secrets.DATABRICKS_TOKEN }}
+        run: databricks bundle run medallion_pipeline_job -t "$TARGET_ENV"

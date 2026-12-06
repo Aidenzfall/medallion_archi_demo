@@ -1,0 +1,22 @@
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+.pytest_cache/
+.ruff_cache/
+
+# Databricks Asset Bundles local state
+.databricks/
+
+# Generated local medallion outputs
+data/local_lake/
+
+# OS / Editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

@@ -1,0 +1,114 @@
+# Side-by-side Azure DevOps Pipelines equivalent of .github/workflows/ci.yml & cd.yml
+trigger:
+  branches:
+    include:
+      - main
+      - develop
+
+pr:
+  branches:
+    include:
+      - main
+
+pool:
+  vmImage: "ubuntu-latest"
+
+variables:
+  PYTHON_VERSION: "3.10"
+  # Set ENABLE_DATABRICKS_CD=true in Azure DevOps Pipeline Variables / Variable Group when workspace secrets exist.
+  ENABLE_DATABRICKS_CD: "false"
+
+stages:
+  - stage: CI_Quality_And_Build
+    displayName: "CI: Lint, Test, Build & Local Smoke Run"
+    jobs:
+      - job: QualityGates
+        displayName: "Run Python CI Quality Gates"
+        steps:
+          - task: UsePythonVersion@0
+            inputs:
+              versionSpec: "$(PYTHON_VERSION)"
+            displayName: "Use Python $(PYTHON_VERSION)"
+
+          - script: |
+              python -m pip install --upgrade pip
+              pip install -e ".[dev]"
+            displayName: "Install dependencies"
+
+          - script: ruff check .
+            displayName: "Lint with Ruff"
+
+          - script: ruff format --check .
+            displayName: "Format check with Ruff"
+
+          - script: pytest -v
+            displayName: "Run pytest"
+
+          - script: python -m build --wheel
+            displayName: "Build Python wheel"
+
+          - script: medallion-local --input data/raw/orders.csv --output $(Agent.TempDirectory)/local_lake --env dev
+            displayName: "Run local Medallion smoke pipeline"
+
+          - publish: dist
+            artifact: medallion-wheel
+            displayName: "Publish wheel artifact"
+
+  - stage: CD_Dev
+    displayName: "CD: Deploy to Dev"
+    dependsOn: CI_Quality_And_Build
+    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'), eq(variables['ENABLE_DATABRICKS_CD'], 'true'))
+    jobs:
+      - deployment: DeployDev
+        displayName: "Validate & Deploy DAB (dev)"
+        environment: "databricks-dev"
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - checkout: self
+                - task: UsePythonVersion@0
+                  inputs:
+                    versionSpec: "$(PYTHON_VERSION)"
+                - script: |
+                    pip install build
+                    curl -fsSL https://raw.githubusercontent.com/databricks/setup-cli/main/install.sh | sh
+                  displayName: "Install build & Databricks CLI"
+                - script: |
+                    databricks bundle validate --strict -t dev
+                    databricks bundle deploy -t dev
+                  displayName: "Validate & Deploy bundle (dev)"
+                  env:
+                    DATABRICKS_HOST: $(DATABRICKS_HOST)
+                    DATABRICKS_CLIENT_ID: $(DATABRICKS_CLIENT_ID)
+                    DATABRICKS_CLIENT_SECRET: $(DATABRICKS_CLIENT_SECRET)
+
+  - stage: CD_Prod
+    displayName: "CD: Deploy to Prod"
+    dependsOn: CD_Dev
+    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'), eq(variables['ENABLE_DATABRICKS_CD'], 'true'))
+    jobs:
+      - deployment: DeployProd
+        displayName: "Validate & Deploy DAB (prod)"
+        # Configure manual approval gate on the 'databricks-prod' Environment in Azure DevOps.
+        environment: "databricks-prod"
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - checkout: self
+                - task: UsePythonVersion@0
+                  inputs:
+                    versionSpec: "$(PYTHON_VERSION)"
+                - script: |
+                    pip install build
+                    curl -fsSL https://raw.githubusercontent.com/databricks/setup-cli/main/install.sh | sh
+                  displayName: "Install build & Databricks CLI"
+                - script: |
+                    databricks bundle validate --strict -t prod
+                    databricks bundle deploy -t prod
+                  displayName: "Validate & Deploy bundle (prod)"
+                  env:
+                    DATABRICKS_HOST: $(DATABRICKS_HOST)
+                    DATABRICKS_CLIENT_ID: $(DATABRICKS_CLIENT_ID)
+                    DATABRICKS_CLIENT_SECRET: $(DATABRICKS_CLIENT_SECRET)

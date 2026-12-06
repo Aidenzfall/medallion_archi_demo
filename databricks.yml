@@ -1,0 +1,48 @@
+# Databricks Asset Bundle (DAB) configuration for Azure Databricks
+bundle:
+  name: medallion_archi_demo
+
+variables:
+  catalog:
+    description: "Unity Catalog name for Medallion tables"
+    default: "dev_catalog"
+  schema:
+    description: "Schema name for Bronze, Silver, and Gold tables"
+    default: "medallion_demo"
+  node_type_id:
+    description: "Azure VM SKU for job cluster workers/driver"
+    default: "Standard_DS3_v2"
+
+artifacts:
+  default:
+    type: whl
+    build: python -m build --wheel
+    path: .
+
+include:
+  - resources/*.yml
+
+targets:
+  # Workspace host is intentionally omitted so DATABRICKS_HOST (or ~/.databrickscfg)
+  # dynamically supplies the target workspace across local and CI/CD runs.
+  dev:
+    mode: development
+    default: true
+    variables:
+      catalog: "dev_catalog"
+      schema: "medallion_demo"
+
+  staging:
+    mode: production
+    variables:
+      catalog: "staging_catalog"
+      schema: "medallion_demo"
+
+  prod:
+    mode: production
+    # Uncomment and set your Entra ID / Databricks Service Principal in production:
+    # run_as:
+    #   service_principal_name: "<your-prod-service-principal-id>"
+    variables:
+      catalog: "prod_catalog"
+      schema: "medallion_demo"
