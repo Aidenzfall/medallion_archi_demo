@@ -25,8 +25,8 @@ def add_bronze_metadata(df: DataFrame, source_file: str) -> DataFrame:
 
 def bronze_to_silver_df(bronze_df: DataFrame) -> tuple[DataFrame, DataFrame]:
     """Normalize, validate, and deduplicate Bronze orders into (silver_df, quarantine_df)."""
-    from pyspark.sql import Window
     from pyspark.sql import functions as F
+    from pyspark.sql.window import Window
 
     standardized = (
         bronze_df.withColumn("order_id", F.trim(F.col("order_id")))

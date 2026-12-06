@@ -44,12 +44,12 @@ flowchart LR
 ## Quick Start (Local — Works Without Databricks)
 
 ```powershell
-# 1. Create and activate virtual environment
-py -3.10 -m venv .venv
-.\.venv\Scripts\Activate.ps1
+# 1. Create and activate virtual environment (placed outside OneDrive to avoid Windows Store Python permission issues)
+py -3.10 -m venv "$env:USERPROFILE\.venvs\medallion_archi_demo"
+& "$env:USERPROFILE\.venvs\medallion_archi_demo\Scripts\Activate.ps1"
 
 # 2. Install package with dev/test tools
-pip install -e ".[dev]"
+python -m pip install -e ".[dev]"
 
 # 3. Run CI quality checks locally (exact same checks GitHub Actions / Azure DevOps run)
 ruff check .

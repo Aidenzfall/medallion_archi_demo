@@ -90,7 +90,10 @@ def clean_silver_orders(
         if existing is None or cleaned["updated_at"] >= existing["updated_at"]:
             latest_by_order_id[order_id] = cleaned
 
-    silver_rows = sorted(latest_by_order_id.values(), key=lambda r: (r["order_date"], r["order_id"]))
+    silver_rows = sorted(
+        latest_by_order_id.values(),
+        key=lambda r: (r["order_date"], r["order_id"]),
+    )
     return silver_rows, quarantine_rows
 
 
